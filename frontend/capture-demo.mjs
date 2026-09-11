@@ -15,8 +15,8 @@ import fs from 'fs';
   // dump some button/nav text for debugging
   const texts = await page.locator('button, a, [role="tab"], nav *').allTextContents();
   console.log('nav-ish texts', texts.slice(0, 40));
-  await page.screenshot({ path: path.join(outDir, '01-hero.png'), fullPage: false });
-  console.log('hero ok');
+  await page.screenshot({ path: path.join(outDir, '01-workspace.png'), fullPage: false });
+  console.log('workspace ok');
 
   const tabs = ['Notes', 'Map', 'Repair', 'Ask'];
   for (let i = 0; i < tabs.length; i++) {

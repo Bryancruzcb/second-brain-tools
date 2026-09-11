@@ -1,6 +1,6 @@
-# Atlas — second brain prototype
+# Atlas — Night Atlas workspace
 
-Premium product-marketing surface for a personal vault: hero browser-frame demo, horizontal note reel, and bento panels for map / health / ask.
+Desktop instrument for a local Obsidian vault: left rail, command search, and one active view (Notes, Map, Repair, Ask).
 
 ```bash
 bun install

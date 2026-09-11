@@ -22,11 +22,11 @@ Both of these came from running it against my own vault and watching it stall.
 
 ## What it includes
 
-- **Notes / Recent** — live recent reel from `GET /api/recent`; open a note via `GET /api/note/{ref}`; inline expand for the selected card.
-- **Map** — vault neighborhood graph from `GET /api/graph`; client-side layout of ~42 highest-degree nodes; clicking a node opens the note and can set Ask context.
-- **Repair** (Health) — broken links, orphans, and tagless notes from `GET /api/health`; refresh with `POST /api/health/scan`; open a row to jump to the note with a repair callout. When the `vault-core` binary is missing (common on Windows), `backend/health_hygiene.py` derives the same lists from Chroma so the panel is not empty.
-- **Ask** — one-shot compose (not a chat transcript) via `POST /api/query`; optional context chip from Map/Notes; clear errors when Ollama is down.
-- **Nav** — Notes / Map / Repair / Ask with glow on hover or a brief post-click pulse.
+- **Notes** — recent list from `GET /api/recent`; inspector reads `GET /api/note/{ref}` and can save via `POST /api/note/{ref}`.
+- **Map** — vault neighborhood from `GET /api/graph`; label/cluster filters, pan/zoom, tooltip, stats; clicking a node opens the inspector and can set Ask context.
+- **Repair** — broken links, orphans, and tagless notes from `GET /api/health`; `POST /api/health/scan` from the view. When `vault-core` is missing (common on Windows), `backend/health_hygiene.py` derives the same lists from Chroma so the panel is not empty.
+- **Ask** — one-shot compose via `POST /api/query`; optional context chip from Map/Notes; clear errors when Ollama is down.
+- **Shell** — persistent left rail, command search (`⌘K` / `GET /api/search`), one active view. Shortcuts `⌘1`–`⌘4`.
 - **API client** — `frontend/src/lib/api.ts`; `NEXT_PUBLIC_API_URL` defaults to `http://127.0.0.1:8000`. See [`ATLAS_MOCK.md`](ATLAS_MOCK.md) for the endpoint table.
 - **MCP server** (`backend/mcp_server.py`) on the official Python SDK over stdio, so Claude Desktop, Claude Code, Cursor, or VS Code can call the vault's hybrid search as a tool. It is a thin client over `GET /api/search`, so the index and both torch models stay in one process, and it checks `GET /api/ready` first: that endpoint reports whether the embedding model, Chroma collection, lexical index, and reranker have actually loaded, where `/api/health` answers 200 before they have. This is the one path where note text leaves the machine, because the caller is a hosted model.
 - **Clipper / vault archive scripts** — Chrome extension for web clips into the vault inbox, plus `scripts/auto_archive.py` for chat export, health report, incremental re-embed, and backup.
@@ -139,7 +139,7 @@ Recorded 2026-09-07 over 40 cases against an index of 4,963 chunks from 637 file
 2. **`backend` — FastAPI / Python**  
    Serves graph and note APIs, stores embeddings in ChromaDB, and queries local Qwen through Ollama. Ships a `Dockerfile` that CI builds on every push, import-tests `main.py` inside the image, and asserts the torch wheel is CPU-only. When `vault-core` is missing, `health_hygiene.py` fills Repair lists from Chroma.
 3. **`frontend` — Next.js / React / Tailwind**  
-   Night Atlas shell (Notes / Map / Repair / Ask) wired to FastAPI — not React Three Fiber / WebGL.
+   Night Atlas workspace (left rail, command search, Notes / Map / Repair / Ask) wired to FastAPI — not a marketing landing page, not React Three Fiber / WebGL.
 4. **`clipper` — Chrome extension**  
    Saves selected web content into the vault inbox.
 5. **`scripts` — archive pipeline**  
