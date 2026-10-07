@@ -1,4 +1,8 @@
-import type { GraphNode, HealthIssue, Note } from "@/types";
+import type { HealthIssue, Note } from "@/types";
+import { layoutGraph as layoutVaultGraph } from "./graphLayout";
+
+export type { GraphCluster, GraphLayout } from "./graphLayout";
+export { folderCluster, isChatNote } from "./graphLayout";
 
 export const API_BASE =
   (typeof process !== "undefined" && process.env.NEXT_PUBLIC_API_URL) ||
@@ -192,95 +196,14 @@ export function mapHealthIssues(data: BackendHealthData): HealthIssue[] {
 export function layoutGraph(
   nodes: BackendGraphNode[],
   edges: BackendGraphEdge[],
-  opts: { width?: number; height?: number; maxNodes?: number } = {},
-): {
-  nodes: GraphNode[];
-  edges: [string, string][];
-  labels: Record<string, string>;
-  totalNodes: number;
-  shownNodes: number;
-} {
-  const width = opts.width ?? 640;
-  const height = opts.height ?? 400;
-  const maxNodes = opts.maxNodes ?? 42;
-  const totalNodes = nodes.length;
-
-  const degree = new Map<string, number>();
-  for (const n of nodes) degree.set(n.id, 0);
-  for (const e of edges) {
-    if (degree.has(e.source))
-      degree.set(e.source, (degree.get(e.source) || 0) + 1);
-    if (degree.has(e.target))
-      degree.set(e.target, (degree.get(e.target) || 0) + 1);
-  }
-
-  const ranked = [...nodes].sort(
-    (a, b) => (degree.get(b.id) || 0) - (degree.get(a.id) || 0),
-  );
-  const selected = ranked.slice(0, maxNodes);
-  const selectedIds = new Set(selected.map((n) => n.id));
-
-  const byCluster = new Map<string, BackendGraphNode[]>();
-  for (const n of selected) {
-    const key = String(n.cluster_id ?? (n.tags?.[0] ?? "vault"));
-    const list = byCluster.get(key) || [];
-    list.push(n);
-    byCluster.set(key, list);
-  }
-
-  const clusters = [...byCluster.keys()];
-  const clusterCount = Math.max(1, clusters.length);
-  const cx = width / 2;
-  const cy = height / 2;
-  const ringR = Math.min(width, height) * 0.32;
-
-  const positions = new Map<string, { x: number; y: number; cluster: string }>();
-  clusters.forEach((key, ci) => {
-    const angle = (2 * Math.PI * ci) / clusterCount - Math.PI / 2;
-    const clusterCx = cx + ringR * Math.cos(angle);
-    const clusterCy = cy + ringR * Math.sin(angle);
-    const members = byCluster.get(key)!;
-    members.forEach((n, mi) => {
-      const localAngle = (2 * Math.PI * mi) / Math.max(members.length, 1);
-      const localR = 18 + Math.min(55, members.length * 4);
-      const x = clusterCx + localR * Math.cos(localAngle);
-      const y = clusterCy + localR * Math.sin(localAngle);
-      positions.set(n.id, {
-        x: Math.max(24, Math.min(width - 24, x)),
-        y: Math.max(28, Math.min(height - 36, y)),
-        cluster: key,
-      });
-    });
-  });
-
-  const laid: GraphNode[] = selected.map((n) => {
-    const p = positions.get(n.id)!;
-    const deg = degree.get(n.id) || 0;
-    const r = Math.max(5, Math.min(11, 5 + Math.sqrt(deg)));
-    return { id: n.id, x: p.x, y: p.y, r, cluster: p.cluster };
-  });
-
-  const edgePairs: [string, string][] = [];
-  const seen = new Set<string>();
-  for (const e of edges) {
-    if (!selectedIds.has(e.source) || !selectedIds.has(e.target)) continue;
-    if (e.is_ghost) continue;
-    const key = [e.source, e.target].sort().join("\0");
-    if (seen.has(key)) continue;
-    seen.add(key);
-    edgePairs.push([e.source, e.target]);
-  }
-
-  const labels: Record<string, string> = {};
-  for (const n of selected) labels[n.id] = n.label || n.id;
-
-  return {
-    nodes: laid,
-    edges: edgePairs,
-    labels,
-    totalNodes,
-    shownNodes: laid.length,
-  };
+  opts: {
+    width?: number;
+    height?: number;
+    maxNodes?: number;
+    includeChats?: boolean;
+  } = {},
+) {
+  return layoutVaultGraph(nodes, edges, opts);
 }
 
 /* ---------- endpoints ---------- */
