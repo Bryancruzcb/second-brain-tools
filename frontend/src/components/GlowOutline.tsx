@@ -3,14 +3,16 @@
 import {
   useEffect,
   useRef,
+  useState,
   type CSSProperties,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 
 type Props = {
   children: ReactNode;
   className?: string;
-  /** Temporary animated outline (~1.4s after nav click) */
+  /** Temporary animated outline (~1 lap after nav click) */
   glow?: boolean;
   /** Border radius matched to the framed element */
   radius?: number;
@@ -20,9 +22,13 @@ type Props = {
   id?: string;
 };
 
+/** Compact click pulse matches --glow-speed on .glow-compact. */
+const COMPACT_PULSE_MS = 1100;
+
 /**
  * SVG stroke-dash outline glow.
- * Nav: hover/focus-within only. Panels: brief pulse via glow/is-glowing.
+ * Nav: hover while the pointer is over; one circuit on click.
+ * Panels: brief pulse via glow/is-glowing.
  */
 export function GlowOutline({
   children,
@@ -35,6 +41,8 @@ export function GlowOutline({
 }: Props) {
   const blurRef = useRef<SVGRectElement>(null);
   const lineRef = useRef<SVGRectElement>(null);
+  const [pulse, setPulse] = useState(false);
+  const [hovering, setHovering] = useState(false);
 
   useEffect(() => {
     const rx = String(Math.max(0, radius));
@@ -45,12 +53,31 @@ export function GlowOutline({
     }
   }, [radius]);
 
+  useEffect(() => {
+    if (!pulse) return;
+    const timer = window.setTimeout(() => setPulse(false), COMPACT_PULSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [pulse]);
+
+  const onClickCapture = compact
+    ? (e: MouseEvent<HTMLDivElement>) => {
+        setPulse(true);
+        const t = e.target;
+        if (t instanceof HTMLElement) t.blur();
+      }
+    : undefined;
+
+  const shining = glow || pulse;
+
   return (
     <div
       id={id}
-      className={`glow ${compact ? "glow-compact" : "glow-panel"} ${glow ? "is-glowing" : ""} ${className}`}
+      className={`glow ${compact ? "glow-compact" : "glow-panel"} ${shining ? "is-glowing" : ""} ${hovering ? "is-hovering" : ""} ${className}`}
       style={style}
-      data-glow={glow || undefined}
+      data-glow={shining || undefined}
+      onMouseEnter={compact ? () => setHovering(true) : undefined}
+      onMouseLeave={compact ? () => setHovering(false) : undefined}
+      onClickCapture={onClickCapture}
     >
       {children}
       <svg

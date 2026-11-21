@@ -236,8 +236,16 @@ a {
   text-transform: uppercase;
 }
 
+.sidebar-glow.glow-compact {
+  display: flex;
+  width: 100%;
+  padding: 4px;
+  margin: 0 -4px;
+}
+
 .sidebar-item {
   display: flex;
+  width: 100%;
   align-items: flex-start;
   gap: 10px;
   padding: 8px;
@@ -762,37 +770,44 @@ a {
   stroke: var(--glow-color-strong);
 }
 
-/* Nav links: glow on hover/focus only. Panels: brief is-glowing pulse. */
-.glow-compact:hover .glow-blur,
-.glow-compact:hover .glow-line,
-.glow-compact:focus-within .glow-blur,
-.glow-compact:focus-within .glow-line,
+/* Click: one circuit, then gone. */
 .glow.is-glowing .glow-blur,
 .glow.is-glowing .glow-line {
-  opacity: 1;
-}
-
-.glow-compact:hover .glow-line,
-.glow-compact:focus-within .glow-line,
-.glow.is-glowing .glow-line {
-  animation: glow-dash var(--glow-speed) linear infinite;
-}
-
-.glow-compact:hover .glow-blur,
-.glow-compact:focus-within .glow-blur,
-.glow.is-glowing .glow-blur {
-  animation: glow-dash var(--glow-speed) linear infinite,
-    glow-pulse calc(var(--glow-speed) * 1.2) ease-in-out infinite;
-}
-
-.glow.is-glowing .glow-line,
-.glow.is-glowing .glow-blur {
   opacity: 1;
   --glow-length: 42;
   --glow-thickness: 2px;
 }
 
-.glow-compact .nav-link {
+.glow.is-glowing .glow-line {
+  animation: glow-dash var(--glow-speed) linear 1;
+}
+
+.glow.is-glowing .glow-blur {
+  animation: glow-dash var(--glow-speed) linear 1,
+    glow-pulse calc(var(--glow-speed) * 1.2) ease-in-out 1;
+}
+
+/* Hover: same rotating outline as before, for as long as the pointer is on it. */
+.glow.glow-compact:hover .glow-blur,
+.glow.glow-compact:hover .glow-line,
+.glow.is-hovering .glow-blur,
+.glow.is-hovering .glow-line {
+  opacity: 1;
+}
+
+.glow.glow-compact:hover .glow-line,
+.glow.is-hovering .glow-line {
+  animation: glow-dash var(--glow-speed) linear infinite;
+}
+
+.glow.glow-compact:hover .glow-blur,
+.glow.is-hovering .glow-blur {
+  animation: glow-dash var(--glow-speed) linear infinite,
+    glow-pulse calc(var(--glow-speed) * 1.2) ease-in-out infinite;
+}
+
+.glow-compact .nav-link,
+.glow-compact .sidebar-item {
   position: relative;
   z-index: 1;
 }
@@ -820,8 +835,8 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .glow-compact:hover .glow-line,
   .glow-compact:hover .glow-blur,
-  .glow-compact:focus-within .glow-line,
-  .glow-compact:focus-within .glow-blur,
+  .glow.is-hovering .glow-line,
+  .glow.is-hovering .glow-blur,
   .glow.is-glowing .glow-line,
   .glow.is-glowing .glow-blur {
     animation: none;

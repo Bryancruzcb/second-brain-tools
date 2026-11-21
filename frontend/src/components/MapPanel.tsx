@@ -155,10 +155,23 @@ function pickLabels(
   return chosen;
 }
 
+const CLUSTER_FILL: Record<string, string> = {
+  Home: "rgba(94, 106, 210, 0.07)",
+  Memory: "rgba(52, 168, 83, 0.06)",
+  Projects: "rgba(201, 137, 42, 0.07)",
+  School: "rgba(94, 106, 210, 0.05)",
+  Career: "rgba(110, 110, 115, 0.06)",
+  Imported: "rgba(110, 110, 115, 0.05)",
+  "Imported Files": "rgba(110, 110, 115, 0.05)",
+  Vault: "rgba(110, 110, 115, 0.05)",
+  Chats: "rgba(217, 83, 79, 0.05)",
+};
+
 export function MapPanel({ activeId, onNodeClick }: Props) {
   const [raw, setRaw] = useState<Raw | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [includeChats, setIncludeChats] = useState(false);
   const [size, setSize] = useState({ w: DEFAULT_W, h: DEFAULT_H });
   const fieldRef = useRef<HTMLDivElement>(null);
 
@@ -206,10 +219,11 @@ export function MapPanel({ activeId, onNodeClick }: Props) {
         ? layoutGraph(raw.nodes, raw.edges, {
             width: size.w,
             height: size.h,
-            maxNodes: size.w < 640 ? 24 : 42,
+            maxNodes: size.w < 640 ? 18 : 24,
+            includeChats,
           })
         : null,
-    [raw, size],
+    [raw, size, includeChats],
   );
 
   const byId = useMemo(() => {
@@ -236,7 +250,9 @@ export function MapPanel({ activeId, onNodeClick }: Props) {
     : error
       ? "Backend unavailable"
       : laid
-        ? `${laid.totalNodes} notes · showing the ${laid.shownNodes} most linked · ${linkedCount} connected`
+        ? `${laid.totalNodes} notes · showing ${laid.shownNodes} across folders${
+            laid.hiddenChats ? ` · ${laid.hiddenChats} chats hidden` : ""
+          } · ${linkedCount} connected`
         : "No graph data";
 
   const hasGraph = Boolean(laid && !loading && !error && laid.nodes.length > 0);
@@ -251,10 +267,20 @@ export function MapPanel({ activeId, onNodeClick }: Props) {
           <p className="section-subtitle">{subtitle}</p>
         </div>
         {hasGraph && (
-          <p className="section-hint">
-            Labels mark the most-linked notes. Hover or focus any node for its
-            title; click one to read it.
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="section-hint">
+              Folders are the neighborhoods. Hover a node for its title; click
+              to read it.
+            </p>
+            <label className="flex items-center gap-1.5 text-[12px] text-muted">
+              <input
+                type="checkbox"
+                checked={includeChats}
+                onChange={(e) => setIncludeChats(e.target.checked)}
+              />
+              Show chats
+            </label>
+          </div>
         )}
       </div>
 
@@ -274,8 +300,32 @@ export function MapPanel({ activeId, onNodeClick }: Props) {
             height={size.h}
             className="map-svg"
             role="group"
-            aria-label={`Vault map: the ${laid.shownNodes} most-linked notes of ${laid.totalNodes}`}
+            aria-label={`Vault map: ${laid.shownNodes} notes of ${laid.totalNodes}, grouped by folder`}
           >
+            {laid.clusters.map((c) => (
+              <g key={c.key} pointerEvents="none">
+                <ellipse
+                  cx={c.cx}
+                  cy={c.cy}
+                  rx={c.rx}
+                  ry={c.ry}
+                  fill={CLUSTER_FILL[c.label] || CLUSTER_FILL.Vault}
+                  stroke="rgba(210, 210, 215, 0.55)"
+                  strokeWidth="1"
+                />
+                <text
+                  x={c.cx - c.rx + 10}
+                  y={c.cy - c.ry + 14}
+                  fill="#A1A1A6"
+                  fontSize="10"
+                  fontWeight={550}
+                  fontFamily="Inter, system-ui, sans-serif"
+                  letterSpacing="0.02em"
+                >
+                  {c.label}
+                </text>
+              </g>
+            ))}
             {laid.edges.map(([a, b]) => {
               const na = byId[a];
               const nb = byId[b];

@@ -6,6 +6,7 @@ import { ApiError, fetchReady, fetchRecent, recentToNote } from "@/lib/api";
 import { SECTIONS, type SectionId } from "@/lib/sections";
 import type { Note } from "@/types";
 import { BrandMark } from "./BrandMark";
+import { GlowOutline } from "./GlowOutline";
 
 type Props = {
   activeSection: SectionId | null;
@@ -97,27 +98,28 @@ export function Sidebar({
         {SECTIONS.map((s) => {
           const active = activeSection === s.id;
           return (
-            <a
-              key={s.id}
-              href={`#${s.id}`}
-              className={`sidebar-item focus-ring ${active ? "is-active" : ""}`}
-              aria-current={active ? "location" : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate(s.id);
-              }}
-            >
-              <s.icon
-                className="sidebar-item-icon"
-                size={16}
-                strokeWidth={1.75}
-                aria-hidden
-              />
-              <span className="sidebar-item-copy">
-                <span className="sidebar-item-label">{s.label}</span>
-                <span className="sidebar-item-desc">{s.description}</span>
-              </span>
-            </a>
+            <GlowOutline key={s.id} compact radius={10} className="sidebar-glow">
+              <a
+                href={`#${s.id}`}
+                className={`sidebar-item focus-ring ${active ? "is-active" : ""}`}
+                aria-current={active ? "location" : undefined}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate(s.id);
+                }}
+              >
+                <s.icon
+                  className="sidebar-item-icon"
+                  size={16}
+                  strokeWidth={1.75}
+                  aria-hidden
+                />
+                <span className="sidebar-item-copy">
+                  <span className="sidebar-item-label">{s.label}</span>
+                  <span className="sidebar-item-desc">{s.description}</span>
+                </span>
+              </a>
+            </GlowOutline>
           );
         })}
       </nav>
