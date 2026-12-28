@@ -49,6 +49,7 @@ COPY backend/ask_cache.py .
 COPY backend/ask_history.py .
 COPY backend/note_time.py .
 COPY backend/config.py .
+COPY backend/index_store.py .
 COPY backend/indexer.py .
 COPY backend/lexical.py .
 COPY backend/logging_setup.py .

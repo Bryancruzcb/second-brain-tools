@@ -223,15 +223,18 @@ def test_refresh_endpoint_reopens_a_real_store(monkeypatch):
     assert reopens == ["refresh requested"]
 
 
-def test_in_process_ingestion_moves_the_stamp_instead_of_reopening(monkeypatch):
+def test_in_process_ingestion_moves_the_stamp_instead_of_reopening(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "chroma_collection", FakeCollection(CANNED))
     monkeypatch.setattr(main, "model", FakeModel())
+    monkeypatch.setenv("CHROMA_DB_PATH", str(tmp_path))
+    stamp = {"now": ("before",)}
     monkeypatch.setattr(main, "_chroma_stamp_seen", ("before",))
-    monkeypatch.setattr(main, "_chroma_write_stamp", lambda db_path=None: ("after",))
+    monkeypatch.setattr(main, "_chroma_write_stamp", lambda db_path=None: stamp["now"])
     monkeypatch.setattr(main, "_build_lexical_index", lambda: None)
     seen_during = {}
 
     def fake_index_vault(collection, model, incremental=True, log=print):
+        stamp["now"] = ("after",)
         seen_during["ingesting"] = main._ingesting
         return {"files_scanned": 1, "files_reindexed": 1, "files_skipped": 0,
                 "files_pruned": 0, "chunks_written": 2, "batches_failed": 0}
@@ -241,6 +244,53 @@ def test_in_process_ingestion_moves_the_stamp_instead_of_reopening(monkeypatch):
     assert seen_during == {"ingesting": True}
     assert main._ingesting is False
     assert main._chroma_stamp_seen == ("after",)
+
+
+def _ingestion_ready(monkeypatch, tmp_path):
+    """An ingestion that would run, recording each index_vault call."""
+    monkeypatch.setenv("CHROMA_DB_PATH", str(tmp_path))
+    monkeypatch.setattr(main, "chroma_collection", FakeCollection(CANNED))
+    monkeypatch.setattr(main, "model", FakeModel())
+    monkeypatch.setattr(main, "_build_lexical_index", lambda: None)
+    runs = []
+    monkeypatch.setattr(main.indexer, "index_vault", lambda collection, *a, **k: runs.append(collection) or {
+        "files_scanned": 0, "files_reindexed": 0, "files_skipped": 0,
+        "files_pruned": 0, "chunks_written": 0, "batches_failed": 0})
+    return runs
+
+
+def test_ingestion_skips_while_another_process_writes(monkeypatch, tmp_path):
+    runs = _ingestion_ready(monkeypatch, tmp_path)
+    with main.index_store.index_writer_lock(str(tmp_path)):
+        main.run_ingestion_sync()
+    assert runs == []
+    main.run_ingestion_sync()
+    assert len(runs) == 1
+
+
+def test_ingestion_reloads_a_stale_view_before_writing(monkeypatch, tmp_path):
+    runs = _ingestion_ready(monkeypatch, tmp_path)
+    monkeypatch.setattr(main, "_chroma_stamp_seen", ("old",))
+    monkeypatch.setattr(main, "_chroma_write_stamp", lambda db_path=None: ("new",))
+    fresh = FakeCollection(CANNED)
+
+    def fake_reopen(reason, expected_stamp=None, expected_generation=None):
+        monkeypatch.setattr(main, "chroma_collection", fresh)
+        monkeypatch.setattr(main, "_chroma_stamp_seen", ("new",))
+        return True
+
+    monkeypatch.setattr(main, "reopen_chroma", fake_reopen)
+    main.run_ingestion_sync()
+    assert runs == [fresh]
+
+
+def test_ingestion_refuses_to_write_when_the_reload_fails(monkeypatch, tmp_path):
+    runs = _ingestion_ready(monkeypatch, tmp_path)
+    monkeypatch.setattr(main, "_chroma_stamp_seen", ("old",))
+    monkeypatch.setattr(main, "_chroma_write_stamp", lambda db_path=None: ("new",))
+    monkeypatch.setattr(main, "reopen_chroma", lambda *a, **k: False)
+    main.run_ingestion_sync()
+    assert runs == []
 
 
 # ── against real Chroma: the failure mode and the recovery ────────────────

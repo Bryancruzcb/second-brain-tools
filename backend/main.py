@@ -29,6 +29,7 @@ from prometheus_fastapi_instrumentator import metrics as http_metrics
 
 import ask_cache
 import config
+import index_store
 import indexer
 import logging_setup
 import metrics
@@ -999,13 +1000,29 @@ def trigger_scan(background_tasks: BackgroundTasks):
     return {"status": "started", "message": "Scan started in background."}
 
 def run_ingestion_sync():
-    global chroma_collection, model
     if not chroma_collection or not model:
         logger.error("Cannot ingest: db or model not loaded yet.")
         return
 
-    logger.info("Starting vector ingestion (incremental)...")
+    try:
+        with index_store.index_writer_lock(config.get_chroma_path(), timeout=0):
+            _ingest_holding_lock()
+    except index_store.IndexBusyError as e:
+        logger.warning("Vector ingestion skipped: %s", e)
+
+
+def _ingest_holding_lock():
     global _ingesting, _chroma_stamp_seen
+    # Writing from a view older than the store would persist our old HNSW
+    # graph over the other process's work, so catch up first.
+    seen = _chroma_stamp_seen
+    if seen is not None and _chroma_write_stamp() != seen:
+        reopen_chroma("catching up before ingestion", expected_stamp=seen)
+        if chroma_collection is None or _chroma_stamp_seen == seen:
+            logger.error("Vector ingestion skipped: could not reload the index first.")
+            return
+
+    logger.info("Starting vector ingestion (incremental)...")
     _ingesting = True
     try:
         summary = indexer.index_vault(chroma_collection, model, incremental=True, log=logger.info)

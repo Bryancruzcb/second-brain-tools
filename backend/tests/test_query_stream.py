@@ -279,7 +279,8 @@ def test_a_write_noticed_at_query_time_clears_the_caches(armed, fake_rebuilds, m
     assert coll.calls == 1 and fake_rebuilds.calls == 1 and calls["chat"] == 2
 
 
-def test_in_process_ingestion_clears_the_caches(armed, fake_rebuilds, monkeypatch):
+def test_in_process_ingestion_clears_the_caches(armed, fake_rebuilds, monkeypatch, tmp_path):
+    monkeypatch.setenv("CHROMA_DB_PATH", str(tmp_path))
     client = TestClient(main.app)
     _warm(client)
     monkeypatch.setattr(main.indexer, "index_vault", lambda *a, **k: {
