@@ -35,6 +35,7 @@ Icon
 # Project specific
 .data/
 chroma_db/
+chroma_db.damaged-*/
 health_cache.json
 *.log
 scripts/.auto_archive_last_success

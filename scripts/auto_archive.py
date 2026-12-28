@@ -17,6 +17,7 @@ All paths are resolved relative to this file / sb_common — nothing is
 hardcoded to a specific machine's home directory or OneDrive layout.
 """
 import os
+import signal
 import sys
 import subprocess
 import shutil
@@ -32,6 +33,11 @@ MARKER_FILE = os.path.join(SCRIPTS_DIR, ".auto_archive_last_success")
 sys.path.insert(0, SCRIPTS_DIR)
 import sb_common  # noqa: E402
 
+
+# A frozen step must not hold memory for hours or keep the vault backup from
+# running. The index step can also wait 30 min for another indexer to finish.
+STEP_TIMEOUT_S = 75 * 60
+EVAL_TIMEOUT_S = 20 * 60
 
 # Hour (local time) of the scheduled nightly trigger. A daytime run (logon
 # catch-up or manual) no longer satisfies the nightly run, so edits made in
@@ -92,29 +98,50 @@ def run_script(python_exe, script_path, args=(), cwd=None):
     return _run(name, [python_exe, script_path, *args], cwd=cwd)
 
 
-def run_module(python_exe, module, args=(), cwd=None, env_extra=None):
+def run_module(python_exe, module, args=(), cwd=None, env_extra=None, timeout_s=STEP_TIMEOUT_S):
     """Run `python -m module` from cwd with the same reporting as run_script."""
     print(f"Running script: {module}...")
     env = {**os.environ, **(env_extra or {})}
-    return _run(module, [python_exe, "-m", module, *args], cwd=cwd, env=env)
+    return _run(module, [python_exe, "-m", module, *args], cwd=cwd, env=env, timeout_s=timeout_s)
 
 
-def _run(name, cmd, cwd=None, env=None):
+def _kill_tree(proc):
+    """End a step and its children.
+
+    A Windows venv's python.exe is a launcher, so killing only it would leave
+    the real interpreter holding our pipes open and this process waiting.
+    """
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        os.killpg(proc.pid, signal.SIGKILL)
+
+
+def _run(name, cmd, cwd=None, env=None, timeout_s=STEP_TIMEOUT_S):
     try:
         # Children print vault filenames and eval questions; decode as UTF-8
         # with replacement so a stray character never turns a step into a
         # decode error in this process.
-        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
-                             errors="replace", cwd=cwd, env=env)
-        if res.returncode == 0:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace", cwd=cwd, env=env,
+                                start_new_session=os.name != "nt")
+        try:
+            stdout, stderr = proc.communicate(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            _kill_tree(proc)
+            proc.communicate()
+            print(f"Timed out: {name} was stopped after {timeout_s} s", file=sys.stderr)
+            return False
+        if proc.returncode == 0:
             print(f"Success: {name}")
-            if res.stdout:
-                for line in res.stdout.strip().split('\n'):
+            if stdout:
+                for line in stdout.strip().split('\n'):
                     print(f"  {line}")
             return True
         else:
-            print(f"Error executing {name} (Exit Code: {res.returncode}):", file=sys.stderr)
-            print(res.stderr, file=sys.stderr)
+            print(f"Error executing {name} (Exit Code: {proc.returncode}):", file=sys.stderr)
+            # The indexer explains a failure on stdout, so keep its last lines too.
+            print("\n".join([*stdout.strip().split("\n")[-5:], stderr]), file=sys.stderr)
             return False
     except Exception as e:
         print(f"Failed to execute {name}: {e}", file=sys.stderr)
@@ -222,7 +249,8 @@ def main():
                       env_extra={"PYTHONUTF8": "1", "TOKENIZERS_PARALLELISM": "false",
                                  # Cached models only; without these huggingface_hub
                                  # can die with "client has been closed" even offline.
-                                 "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}):
+                                 "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"},
+                      timeout_s=EVAL_TIMEOUT_S):
         failures += 1
 
     print("")

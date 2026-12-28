@@ -3,7 +3,8 @@ rebuild_rag_index.py — Second Brain RAG Indexer CLI
 
 Thin wrapper around the shared indexer.index_vault() implementation.
 Defaults to an incremental update (only changed/new/deleted files); pass
---full to wipe and rebuild the whole ChromaDB collection from scratch.
+--full to wipe and rebuild the whole ChromaDB collection from scratch, or
+--repair when the store is damaged and freezes on open.
 """
 import argparse
 import os
@@ -15,6 +16,7 @@ import chromadb
 from sentence_transformers import SentenceTransformer
 
 import config
+import index_store
 import indexer
 
 import urllib.error
@@ -53,11 +55,17 @@ def main():
             pass
 
     parser = argparse.ArgumentParser(description="Rebuild or update the Second Brain RAG index.")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--full",
         action="store_true",
         help="Wipe the existing collection and reindex the whole vault from scratch "
              "(default: incremental — only changed/new/deleted files).",
+    )
+    mode.add_argument(
+        "--repair",
+        action="store_true",
+        help="Move a damaged store aside (nothing is deleted) and rebuild it from the vault.",
     )
     args = parser.parse_args()
 
@@ -67,8 +75,32 @@ def main():
     print("Second Brain RAG Indexer")
     print(f"   Vault : {vault_dir}")
     print(f"   DB    : {db_path}")
-    print(f"   Mode  : {'full rebuild' if args.full else 'incremental'}")
+    print(f"   Mode  : {'repair' if args.repair else 'full rebuild' if args.full else 'incremental'}")
     print()
+
+    try:
+        with index_store.index_writer_lock(db_path):
+            summary = _update_index(args, db_path)
+    except index_store.IndexBusyError as exc:
+        print(f"\nFAILED: {exc}; try again when it finishes.")
+        sys.exit(1)
+
+    _report(summary)
+
+
+def _update_index(args, db_path):
+    """Open the store and index the vault. The caller holds the writer lock."""
+    if args.repair:
+        try:
+            moved_to = index_store.set_aside_store(db_path)
+        except OSError as exc:
+            print(f"\nFAILED: could not move the old store ({exc}). Stop the backend and try again.")
+            sys.exit(1)
+        print(f"Old store moved to: {moved_to or '(there was none)'}")
+    elif not index_store.store_responds(db_path):
+        print("\nFAILED: the index is damaged and freezes when opened. "
+              "Stop the backend, then run: python scripts/rebuild_rag_index.py --repair")
+        sys.exit(1)
 
     print("Initializing ChromaDB...")
     client = chromadb.PersistentClient(path=db_path)
@@ -82,8 +114,10 @@ def main():
     model = SentenceTransformer(model_name)
     print("  Model ready.\n")
 
-    summary = indexer.index_vault(collection, model, incremental=not args.full, log=print)
+    return indexer.index_vault(collection, model, incremental=not args.full, log=print)
 
+
+def _report(summary):
     # Anything that left the index incomplete has to fail the process, or the
     # nightly scheduled task reports success over a half-written index.
     failure = None
